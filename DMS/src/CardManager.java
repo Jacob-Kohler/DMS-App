@@ -1,24 +1,58 @@
+
 import java.io.*;
 import java.util.*;
+import java.sql.SQLException;
 
 /*
  * Name: Jacob Kohler
  * Course: CEN 3024
- * Date: November 2, 2026
+ * Date: November 17, 2026
  *
  * Class: CardManager
  * Description: Manages the Pokemon card collection for the DMS.
  * Handles adding, importing, removing, updating, searching, and
  * retrieving cards, as well as calculating collection values.
+ * Connects to MySQL to permanently store inventory records.
  */
 public class CardManager {
+
     private ArrayList<PokemonCard> cards;
     private int nextID;
+    private DatabaseManager databaseManager;
 
-    // Initializes an empty card collection and starts the ID counter.
+    // Loads the saved card collection and initializes the ID counter.
     public CardManager() {
         cards = new ArrayList<>();
         nextID = 1;
+        databaseManager = new DatabaseManager();
+
+        try {
+            cards = databaseManager.loadCards();
+
+            // Finds the next available generated card ID.
+            for (PokemonCard card : cards) {
+                String cardID = card.getCardID();
+
+                if (cardID != null && cardID.matches("CARD\\d+")) {
+                    try {
+                        int currentID = Integer.parseInt(
+                                cardID.substring(4));
+
+                        if (currentID >= nextID) {
+                            nextID = currentID + 1;
+                        }
+                    } catch (NumberFormatException exception) {
+                        // Ignore IDs that exceed the supported integer range.
+                    }
+                }
+            }
+
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Unable to load inventory from MySQL. "
+                            + "Check your database connection and password.",
+                    exception);
+        }
     }
 
     /*
@@ -33,6 +67,7 @@ public class CardManager {
                                String cardNumber, String rarity,
                                String quality, double cardValue,
                                int quantity) {
+
         if (cardName == null || cardName.trim().isEmpty()
                 || setName == null || setName.trim().isEmpty()
                 || cardNumber == null || cardNumber.trim().isEmpty()
@@ -46,12 +81,31 @@ public class CardManager {
 
         if (matchingCard != null
                 && Double.compare(matchingCard.getCardValue(), cardValue) == 0) {
+
             long combinedQuantity =
                     (long) matchingCard.getQuantity() + quantity;
 
             if (combinedQuantity > Integer.MAX_VALUE) {
                 throw new IllegalArgumentException(
                         "Combined quantity exceeds Java's supported integer range.");
+            }
+
+            // Creates an updated record before changing the existing card.
+            PokemonCard updatedCard = new PokemonCard(
+                    matchingCard.getCardID(),
+                    matchingCard.getCardName(),
+                    matchingCard.getSetName(),
+                    matchingCard.getCardNumber(),
+                    matchingCard.getRarity(),
+                    matchingCard.getQuality(),
+                    matchingCard.getCardValue(),
+                    (int) combinedQuantity);
+
+            try {
+                databaseManager.updateCard(updatedCard);
+            } catch (SQLException exception) {
+                throw new IllegalStateException(
+                        "Unable to update card in MySQL.", exception);
             }
 
             matchingCard.setQuantity((int) combinedQuantity);
@@ -61,6 +115,13 @@ public class CardManager {
         PokemonCard newCard = new PokemonCard(
                 generateCardID(), cardName, setName, cardNumber,
                 rarity, quality, cardValue, quantity);
+
+        try {
+            databaseManager.insertCard(newCard);
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Unable to save new card to MySQL.", exception);
+        }
 
         cards.add(newCard);
         return newCard;
@@ -74,6 +135,7 @@ public class CardManager {
      * Return: A list of cards imported from the file.
      */
     public ArrayList<PokemonCard> importCards() {
+
         ArrayList<PokemonCard> importedCards = new ArrayList<>();
         String fileName = System.getProperty("dms.importFile");
 
@@ -84,6 +146,7 @@ public class CardManager {
 
         try (BufferedReader reader =
                      new BufferedReader(new FileReader(fileName))) {
+
             String line;
             int lineNumber = 0;
 
@@ -116,14 +179,17 @@ public class CardManager {
                     if (!importedCards.contains(card)) {
                         importedCards.add(card);
                     }
+
                 } catch (IllegalArgumentException exception) {
                     System.out.println(
                             "Skipped invalid record on line " + lineNumber
                                     + ". Check the rarity, quality, value, and quantity.");
                 }
             }
+
         } catch (IOException exception) {
-            System.out.println("Could not open file. Check the file path and try again.");
+            System.out.println(
+                    "Could not open file. Check the file path and try again.");
         }
 
         return importedCards;
@@ -138,6 +204,7 @@ public class CardManager {
      * Return: The affected card, or null if the request is invalid.
      */
     public PokemonCard removeCard(String cardID, int quantity) {
+
         PokemonCard card = findCard(cardID);
 
         if (card == null || quantity <= 0
@@ -145,10 +212,33 @@ public class CardManager {
             return null;
         }
 
-        if (quantity == card.getQuantity()) {
-            cards.remove(card);
-        } else {
-            card.setQuantity(card.getQuantity() - quantity);
+        try {
+            if (quantity == card.getQuantity()) {
+
+                databaseManager.deleteCard(card.getCardID());
+                cards.remove(card);
+
+            } else {
+
+                int newQuantity = card.getQuantity() - quantity;
+
+                PokemonCard updatedCard = new PokemonCard(
+                        card.getCardID(),
+                        card.getCardName(),
+                        card.getSetName(),
+                        card.getCardNumber(),
+                        card.getRarity(),
+                        card.getQuality(),
+                        card.getCardValue(),
+                        newQuantity);
+
+                databaseManager.updateCard(updatedCard);
+                card.setQuantity(newQuantity);
+            }
+
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Unable to remove card from MySQL.", exception);
         }
 
         return card;
@@ -164,6 +254,7 @@ public class CardManager {
      */
     public PokemonCard updateCard(String cardID, String quality,
                                   double cardValue, int quantity) {
+
         PokemonCard card = findCard(cardID);
 
         if (card == null || !Double.isFinite(cardValue) || cardValue < 0
@@ -171,18 +262,39 @@ public class CardManager {
             return null;
         }
 
-        if (quantity == 0) {
-            cards.remove(card);
-            return card;
-        }
-
         try {
-            card.setQuality(quality);
-            card.setCardValue(cardValue);
-            card.setQuantity(quantity);
+            if (quantity == 0) {
+                databaseManager.deleteCard(card.getCardID());
+                cards.remove(card);
+                return card;
+            }
+
+            // Validates the updated information before saving it.
+            PokemonCard updatedCard = new PokemonCard(
+                    card.getCardID(),
+                    card.getCardName(),
+                    card.getSetName(),
+                    card.getCardNumber(),
+                    card.getRarity(),
+                    quality,
+                    cardValue,
+                    quantity);
+
+            databaseManager.updateCard(updatedCard);
+
+            // Changes the in-memory record after MySQL succeeds.
+            card.setQuality(updatedCard.getQuality());
+            card.setCardValue(updatedCard.getCardValue());
+            card.setQuantity(updatedCard.getQuantity());
+
             return card;
+
         } catch (IllegalArgumentException exception) {
             return null;
+
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Unable to update card in MySQL.", exception);
         }
     }
 
@@ -193,6 +305,7 @@ public class CardManager {
      * Return: The matching PokemonCard, or null if it is not found.
      */
     public PokemonCard findCard(String cardID) {
+
         if (cardID == null || cardID.trim().isEmpty()) {
             return null;
         }
@@ -213,6 +326,7 @@ public class CardManager {
      * Return: A list of matching cards, or an empty list if none match.
      */
     public ArrayList<PokemonCard> findBySet(String setName) {
+
         ArrayList<PokemonCard> results = new ArrayList<>();
 
         if (setName == null) {
@@ -235,6 +349,7 @@ public class CardManager {
      * Return: A list of matching cards, or an empty list if none match.
      */
     public ArrayList<PokemonCard> findByName(String cardName) {
+
         ArrayList<PokemonCard> results = new ArrayList<>();
 
         if (cardName == null) {
@@ -257,6 +372,7 @@ public class CardManager {
      * Return: A list of matching cards, or an empty list if none match.
      */
     public ArrayList<PokemonCard> findByRarity(String rarity) {
+
         ArrayList<PokemonCard> results = new ArrayList<>();
 
         if (rarity == null) {
@@ -279,6 +395,7 @@ public class CardManager {
      * Return: A list of matching cards, or an empty list if none match.
      */
     public ArrayList<PokemonCard> findByQuality(String quality) {
+
         ArrayList<PokemonCard> results = new ArrayList<>();
 
         if (quality == null) {
@@ -304,6 +421,7 @@ public class CardManager {
      */
     public ArrayList<PokemonCard> findByValue(
             double cardValue, String comparison) {
+
         ArrayList<PokemonCard> results = new ArrayList<>();
 
         if (!Double.isFinite(cardValue) || cardValue < 0
@@ -315,9 +433,11 @@ public class CardManager {
             if (comparison.equalsIgnoreCase("greater")
                     && card.getCardValue() > cardValue) {
                 results.add(card);
+
             } else if (comparison.equalsIgnoreCase("less")
                     && card.getCardValue() < cardValue) {
                 results.add(card);
+
             } else if (comparison.equalsIgnoreCase("equal")
                     && Double.compare(card.getCardValue(), cardValue) == 0) {
                 results.add(card);
@@ -345,6 +465,7 @@ public class CardManager {
      * Return: The total collection value.
      */
     public double calculateCollectionValue() {
+
         double total = 0;
 
         for (PokemonCard card : cards) {
@@ -361,6 +482,7 @@ public class CardManager {
      * Return: The total value of the matching cards.
      */
     public double calculateValueBySet(String setName) {
+
         double total = 0;
 
         for (PokemonCard card : cards) {
@@ -380,6 +502,7 @@ public class CardManager {
      * Return: The total value of the matching cards.
      */
     public double calculateValueByName(String cardName) {
+
         double total = 0;
 
         for (PokemonCard card : cards) {
@@ -399,6 +522,7 @@ public class CardManager {
      * Return: The total value of the matching cards.
      */
     public double calculateValueByRarity(String rarity) {
+
         double total = 0;
 
         for (PokemonCard card : cards) {
@@ -422,6 +546,7 @@ public class CardManager {
     private PokemonCard findMatchingCard(
             String cardName, String setName, String cardNumber,
             String rarity, String quality) {
+
         if (cardName == null || setName == null || cardNumber == null
                 || rarity == null || quality == null) {
             return null;
@@ -448,6 +573,7 @@ public class CardManager {
      * Return: A unique card ID as a String.
      */
     private String generateCardID() {
+
         String cardID;
 
         do {

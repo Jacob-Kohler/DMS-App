@@ -4,22 +4,26 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.*;
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
+import java.sql.SQLException;
 import java.util.ArrayList;
 
 /*
  * Name: Jacob Kohler
  * Course: CEN 3024
- * Date: November 9, 2026
+ * Date: November 17, 2026
  *
  * Class: DMSGUI
  * Description: Provides a graphical interface for the Card Vendor
- * Data Management System. Allows users to manage, search, import,
+ * Data Management System. Uses MySQL to manage, search, import,
  * and calculate Pokemon card inventory values.
  */
 public class DMSGUI extends JFrame {
 
-    private CardManager cardManager;
+    private DatabaseManager databaseManager;
     private JTable cardTable;
     private DefaultTableModel tableModel;
     private TableRowSorter<DefaultTableModel> sorter;
@@ -27,9 +31,9 @@ public class DMSGUI extends JFrame {
     private JLabel collectionValueLabel;
     private JTextField searchField;
 
-    // Initializes the GUI and card manager.
-    public DMSGUI() {
-        cardManager = new CardManager();
+    // Initializes the GUI and database manager.
+    public DMSGUI(DatabaseManager databaseManager) {
+        this.databaseManager = databaseManager;
 
         setTitle("Pokemon Card DMS");
         setSize(1100, 650);
@@ -43,15 +47,85 @@ public class DMSGUI extends JFrame {
 
     /*
      * Method: main
-     * Purpose: Starts the graphical application.
+     * Purpose: Collects database information and starts the application.
      * Arguments: args - command-line arguments.
      * Return: None.
      */
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> {
-            DMSGUI gui = new DMSGUI();
-            gui.setVisible(true);
-        });
+        SwingUtilities.invokeLater(() -> connectToDatabase());
+    }
+
+    // Requests the MySQL connection information before opening the GUI.
+    private static void connectToDatabase() {
+
+        JTextField hostField = new JTextField(20);
+        JTextField portField = new JTextField(20);
+        JTextField databaseField = new JTextField(20);
+        JTextField usernameField = new JTextField(20);
+        JPasswordField passwordField = new JPasswordField(20);
+
+        JPanel panel = new JPanel(new GridLayout(5, 2, 8, 8));
+
+        panel.add(new JLabel("MySQL Server / Host:"));
+        panel.add(hostField);
+
+        panel.add(new JLabel("MySQL Port:"));
+        panel.add(portField);
+
+        panel.add(new JLabel("Database Name:"));
+        panel.add(databaseField);
+
+        panel.add(new JLabel("Username:"));
+        panel.add(usernameField);
+
+        panel.add(new JLabel("Password:"));
+        panel.add(passwordField);
+
+        while (true) {
+
+            int result = JOptionPane.showConfirmDialog(
+                    null,
+                    panel,
+                    "MySQL Database Connection",
+                    JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE);
+
+            if (result != JOptionPane.OK_OPTION) {
+                return;
+            }
+
+            try {
+                DatabaseManager manager = new DatabaseManager(
+                        hostField.getText(),
+                        portField.getText(),
+                        databaseField.getText(),
+                        usernameField.getText(),
+                        new String(passwordField.getPassword()));
+
+                manager.testConnection();
+
+                DMSGUI gui = new DMSGUI(manager);
+                gui.setVisible(true);
+                return;
+
+            } catch (IllegalArgumentException exception) {
+                JOptionPane.showMessageDialog(
+                        null,
+                        exception.getMessage(),
+                        "Invalid Connection Information",
+                        JOptionPane.ERROR_MESSAGE);
+
+            } catch (SQLException exception) {
+                JOptionPane.showMessageDialog(
+                        null,
+                        "Unable to connect to the database.\n\n"
+                                + exception.getMessage()
+                                + "\n\nCheck the server, port, database name, "
+                                + "username, password, and database setup.",
+                        "Database Connection Failed",
+                        JOptionPane.ERROR_MESSAGE);
+            }
+        }
     }
 
     /*
@@ -61,6 +135,7 @@ public class DMSGUI extends JFrame {
      * Return: None.
      */
     private void buildGUI() {
+
         setLayout(new BorderLayout(10, 10));
 
         Color darkNavy = new Color(35, 45, 65);
@@ -75,11 +150,52 @@ public class DMSGUI extends JFrame {
         header.setBorder(
                 BorderFactory.createEmptyBorder(20, 25, 20, 25));
 
-        JLabel title = new JLabel("POKEMON CARD DMS");
+        // Creates the Pokeball logo.
+        JPanel pokeballIcon = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+
+                Graphics2D g2 = (Graphics2D) graphics.create();
+                g2.setRenderingHint(
+                        RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON);
+
+                int size = 42;
+
+                g2.setColor(Color.WHITE);
+                g2.fillOval(1, 1, size - 2, size - 2);
+
+                g2.setColor(new Color(220, 55, 55));
+                g2.fillArc(1, 1, size - 2, size - 2, 0, 180);
+
+                g2.setColor(Color.BLACK);
+                g2.setStroke(new BasicStroke(3));
+                g2.drawOval(1, 1, size - 2, size - 2);
+                g2.drawLine(1, size / 2, size - 1, size / 2);
+                g2.fillOval(size / 2 - 8, size / 2 - 8, 16, 16);
+
+                g2.setColor(Color.WHITE);
+                g2.fillOval(size / 2 - 5, size / 2 - 5, 10, 10);
+
+                g2.dispose();
+            }
+        };
+
+        pokeballIcon.setOpaque(false);
+        pokeballIcon.setPreferredSize(new Dimension(42, 42));
+
+        JLabel title = new JLabel("POKÉMON CARD DMS");
         title.setFont(new Font("Arial", Font.BOLD, 26));
         title.setForeground(Color.WHITE);
 
-        header.add(title, BorderLayout.WEST);
+        JPanel branding = new JPanel(
+                new FlowLayout(FlowLayout.LEFT, 12, 0));
+        branding.setBackground(darkNavy);
+        branding.add(pokeballIcon);
+        branding.add(title);
+
+        header.add(branding, BorderLayout.WEST);
 
         // Summary panels
         JPanel summary = new JPanel(
@@ -112,7 +228,6 @@ public class DMSGUI extends JFrame {
         summary.add(valuePanel);
 
         header.add(summary, BorderLayout.EAST);
-
         add(header, BorderLayout.NORTH);
 
         // Inventory table
@@ -136,8 +251,7 @@ public class DMSGUI extends JFrame {
         cardTable.setBackground(Color.WHITE);
         cardTable.setSelectionMode(
                 ListSelectionModel.SINGLE_SELECTION);
-        cardTable.setSelectionBackground(
-                new Color(205, 225, 245));
+        cardTable.setSelectionBackground(new Color(205, 225, 245));
         cardTable.setSelectionForeground(Color.BLACK);
         cardTable.setShowGrid(true);
         cardTable.setGridColor(new Color(225, 230, 237));
@@ -194,7 +308,6 @@ public class DMSGUI extends JFrame {
         ));
 
         tablePanel.add(scrollPane, BorderLayout.CENTER);
-
         add(tablePanel, BorderLayout.CENTER);
 
         // Controls
@@ -218,8 +331,7 @@ public class DMSGUI extends JFrame {
                     this,
                     "Are you sure you want to exit?",
                     "Exit DMS",
-                    JOptionPane.YES_NO_OPTION
-            );
+                    JOptionPane.YES_NO_OPTION);
 
             if (confirm == JOptionPane.YES_OPTION) {
                 dispose();
@@ -253,8 +365,7 @@ public class DMSGUI extends JFrame {
                     searchPanel,
                     "Search Inventory",
                     JOptionPane.OK_CANCEL_OPTION,
-                    JOptionPane.PLAIN_MESSAGE
-            );
+                    JOptionPane.PLAIN_MESSAGE);
 
             if (result == JOptionPane.OK_OPTION) {
                 searchCards();
@@ -262,13 +373,13 @@ public class DMSGUI extends JFrame {
         });
 
         controls.add(searchButton);
-
         add(controls, BorderLayout.SOUTH);
     }
 
     // Creates a colored button and connects it to an operation.
     private void addButton(JPanel panel, String name,
                            java.awt.event.ActionListener action) {
+
         JButton button = new JButton(name);
 
         button.setFont(new Font("Arial", Font.BOLD, 14));
@@ -283,31 +394,24 @@ public class DMSGUI extends JFrame {
             case "Add Card":
                 button.setBackground(new Color(45, 145, 95));
                 break;
-
             case "Update Card":
                 button.setBackground(new Color(55, 115, 190));
                 break;
-
             case "Remove Card":
                 button.setBackground(new Color(195, 65, 65));
                 break;
-
             case "Import Cards":
                 button.setBackground(new Color(125, 85, 170));
                 break;
-
             case "Calculate Value":
                 button.setBackground(new Color(190, 140, 45));
                 break;
-
             case "Clear Search":
                 button.setBackground(new Color(105, 115, 130));
                 break;
-
             case "Exit":
                 button.setBackground(new Color(145, 45, 45));
                 break;
-
             default:
                 button.setBackground(new Color(80, 100, 125));
                 break;
@@ -319,14 +423,31 @@ public class DMSGUI extends JFrame {
 
     /*
      * Method: refreshTable
-     * Purpose: Displays the current inventory and collection value.
+     * Purpose: Retrieves inventory from MySQL and updates the GUI.
      * Arguments: None.
      * Return: None.
      */
     private void refreshTable() {
-        tableModel.setRowCount(0);
 
-        ArrayList<PokemonCard> cards = cardManager.getAllCards();
+        try {
+            displayCards(databaseManager.loadCards());
+
+            totalCardsLabel.setText(
+                    "Total Cards: " + databaseManager.loadCards().size());
+
+            collectionValueLabel.setText(
+                    String.format("Collection Value: $%.2f",
+                            databaseManager.calculateCollectionValue()));
+
+        } catch (SQLException exception) {
+            showDatabaseError(exception);
+        }
+    }
+
+    // Displays the supplied database records in the inventory table.
+    private void displayCards(ArrayList<PokemonCard> cards) {
+
+        tableModel.setRowCount(0);
 
         for (PokemonCard card : cards) {
             double total = card.getCardValue() * card.getQuantity();
@@ -343,21 +464,16 @@ public class DMSGUI extends JFrame {
                     String.format("$%.2f", total)
             });
         }
-
-        totalCardsLabel.setText("Total Cards: " + cards.size());
-
-        collectionValueLabel.setText(
-                String.format("Collection Value: $%.2f",
-                        cardManager.calculateCollectionValue()));
     }
 
     /*
      * Method: addCard
-     * Purpose: Collects card information and adds it to inventory.
+     * Purpose: Collects card information and inserts it into MySQL.
      * Arguments: None.
      * Return: None.
      */
     private void addCard() {
+
         JTextField nameField = new JTextField();
         JTextField setField = new JTextField();
         JTextField numberField = new JTextField();
@@ -386,22 +502,16 @@ public class DMSGUI extends JFrame {
 
         panel.add(new JLabel("Card Name:"));
         panel.add(nameField);
-
         panel.add(new JLabel("Set Name:"));
         panel.add(setField);
-
         panel.add(new JLabel("Card Number:"));
         panel.add(numberField);
-
         panel.add(new JLabel("Rarity:"));
         panel.add(rarityBox);
-
         panel.add(new JLabel("Quality:"));
         panel.add(qualityBox);
-
         panel.add(new JLabel("Value per Card:"));
         panel.add(valueField);
-
         panel.add(new JLabel("Quantity:"));
         panel.add(quantityField);
 
@@ -414,24 +524,25 @@ public class DMSGUI extends JFrame {
         }
 
         try {
-            PokemonCard card = cardManager.addCard(
+            PokemonCard card = databaseManager.addCard(
                     nameField.getText().trim(),
                     setField.getText().trim(),
                     numberField.getText().trim(),
                     (String) rarityBox.getSelectedItem(),
                     (String) qualityBox.getSelectedItem(),
                     Double.parseDouble(valueField.getText().trim()),
-                    Integer.parseInt(quantityField.getText().trim())
-            );
+                    Integer.parseInt(quantityField.getText().trim()));
 
             refreshTable();
 
             JOptionPane.showMessageDialog(this,
-                    "Card added successfully!\nCard ID: "
+                    "Card saved successfully!\nCard ID: "
                             + card.getCardID());
 
         } catch (IllegalArgumentException exception) {
             showError(exception.getMessage());
+        } catch (SQLException exception) {
+            showDatabaseError(exception);
         }
     }
 
@@ -442,6 +553,7 @@ public class DMSGUI extends JFrame {
      * Return: None.
      */
     private void updateCard() {
+
         PokemonCard card = getSelectedCard();
 
         if (card == null) {
@@ -496,10 +608,8 @@ public class DMSGUI extends JFrame {
 
         panel.add(new JLabel("Quality:"));
         panel.add(qualityBox);
-
         panel.add(new JLabel("Value:"));
         panel.add(valueField);
-
         panel.add(new JLabel("Quantity:"));
         panel.add(quantityField);
 
@@ -529,89 +639,131 @@ public class DMSGUI extends JFrame {
                         quantityField.getText().trim());
             }
 
-            PokemonCard updated = cardManager.updateCard(
-                    card.getCardID(), quality, value, quantity);
+            if (quantity == 0) {
+                int confirm = JOptionPane.showConfirmDialog(
+                        this,
+                        "A quantity of zero will delete this card. Continue?",
+                        "Confirm Removal",
+                        JOptionPane.YES_NO_OPTION);
 
-            if (updated == null) {
-                showError("Unable to update card.");
-            } else {
+                if (confirm != JOptionPane.YES_OPTION) {
+                    return;
+                }
+
+                databaseManager.removeCard(
+                        card.getCardID(), card.getQuantity());
+
                 JOptionPane.showMessageDialog(this,
-                        quantity == 0
-                                ? "Card removed from inventory."
-                                : "Card updated successfully.");
+                        "Card removed from inventory.");
+
+            } else {
+                PokemonCard updated = new PokemonCard(
+                        card.getCardID(),
+                        card.getCardName(),
+                        card.getSetName(),
+                        card.getCardNumber(),
+                        card.getRarity(),
+                        quality,
+                        value,
+                        quantity);
+
+                if (databaseManager.updateCard(updated)) {
+                    JOptionPane.showMessageDialog(this,
+                            "Card updated successfully.");
+                } else {
+                    showError("Unable to update card.");
+                }
             }
 
             refreshTable();
 
         } catch (IllegalArgumentException exception) {
             showError(exception.getMessage());
+        } catch (SQLException exception) {
+            showDatabaseError(exception);
         }
     }
 
     /*
      * Method: removeCard
-     * Purpose: Removes a selected quantity of a card from inventory.
+     * Purpose: Removes a selected quantity of a card from MySQL.
      * Arguments: None.
      * Return: None.
      */
     private void removeCard() {
+
         PokemonCard card = getSelectedCard();
 
         if (card == null) {
             return;
         }
 
-        String input = JOptionPane.showInputDialog(
-                this,
-                "How many would you like to remove?");
+        int quantity;
 
-        if (input == null) {
+        while (true) {
+            String input = JOptionPane.showInputDialog(
+                    this,
+                    "Enter quantity to remove (1-"
+                            + card.getQuantity() + "):",
+                    "Remove Card",
+                    JOptionPane.QUESTION_MESSAGE);
+
+            if (input == null) {
+                return;
+            }
+
+            try {
+                quantity = Integer.parseInt(input.trim());
+
+            } catch (NumberFormatException exception) {
+                showError("Please enter a whole number between 1 and "
+                        + card.getQuantity() + ".");
+                continue;
+            }
+
+            if (quantity < 1 || quantity > card.getQuantity()) {
+                showError("Quantity must be between 1 and "
+                        + card.getQuantity() + ". Please try again.");
+                continue;
+            }
+
+            break;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(
+                this,
+                "Remove " + quantity + " copies of "
+                        + card.getCardName() + "?",
+                "Confirm Removal",
+                JOptionPane.YES_NO_OPTION);
+
+        if (confirm != JOptionPane.YES_OPTION) {
             return;
         }
 
         try {
-            int quantity = Integer.parseInt(input.trim());
-
-            if (quantity < 1 || quantity > card.getQuantity()) {
-                showError("Invalid Quantity. How many would you like to remove?");
-                return;
-            }
-
-            int confirm = JOptionPane.showConfirmDialog(
-                    this,
-                    "Remove " + quantity + " copies of "
-                            + card.getCardName() + "?",
-                    "Confirm Removal",
-                    JOptionPane.YES_NO_OPTION);
-
-            if (confirm != JOptionPane.YES_OPTION) {
-                return;
-            }
-
-            PokemonCard removed = cardManager.removeCard(
-                    card.getCardID(), quantity);
-
-            if (removed == null) {
-                showError("Unable to remove card.");
-            } else {
+            if (databaseManager.removeCard(card.getCardID(), quantity)) {
                 JOptionPane.showMessageDialog(this,
                         "Inventory updated successfully.");
+            } else {
+                showError("Unable to remove card.");
             }
 
             refreshTable();
 
-        } catch (NumberFormatException exception) {
-            showError("Enter a valid number.");
+        } catch (SQLException exception) {
+            showDatabaseError(exception);
         }
     }
 
     /*
      * Method: getSelectedCard
-     * Purpose: Finds the card selected in the inventory table.
+     * Purpose: Retrieves the selected card directly from MySQL.
      * Arguments: None.
      * Return: The selected card or null.
      */
     private PokemonCard getSelectedCard() {
+
         int selectedRow = cardTable.getSelectedRow();
 
         if (selectedRow == -1) {
@@ -622,50 +774,62 @@ public class DMSGUI extends JFrame {
         int modelRow = cardTable.convertRowIndexToModel(selectedRow);
         String cardID = (String) tableModel.getValueAt(modelRow, 0);
 
-        for (PokemonCard card : cardManager.getAllCards()) {
-            if (card.getCardID().equalsIgnoreCase(cardID)) {
-                return card;
-            }
-        }
+        try {
+            PokemonCard card = databaseManager.findCard(cardID);
 
-        showError("Card could not be found.");
-        return null;
+            if (card == null) {
+                showError("Card could not be found.");
+            }
+
+            return card;
+
+        } catch (SQLException exception) {
+            showDatabaseError(exception);
+            return null;
+        }
     }
 
     /*
      * Method: searchCards
-     * Purpose: Filters inventory using the entered search text.
+     * Purpose: Searches MySQL using the entered search text.
      * Arguments: None.
      * Return: None.
      */
     private void searchCards() {
+
         String search = searchField.getText().trim();
 
-        if (search.isEmpty()) {
-            sorter.setRowFilter(null);
-        } else {
-            sorter.setRowFilter(
-                    RowFilter.regexFilter(
-                            "(?i)" + java.util.regex.Pattern.quote(search)));
+        try {
+            if (search.isEmpty()) {
+                refreshTable();
+            } else {
+                displayCards(databaseManager.searchCards(search));
+            }
+
+        } catch (SQLException exception) {
+            showDatabaseError(exception);
         }
     }
 
-    // Clears the inventory search filter.
+    // Clears the search and reloads all database records.
     private void clearSearch() {
+
         if (searchField != null) {
             searchField.setText("");
         }
 
         sorter.setRowFilter(null);
+        refreshTable();
     }
 
     /*
      * Method: importCards
-     * Purpose: Imports card records from a selected text file.
+     * Purpose: Imports records from a text file into MySQL.
      * Arguments: None.
      * Return: None.
      */
     private void importCards() {
+
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Select Card Data File");
 
@@ -677,31 +841,68 @@ public class DMSGUI extends JFrame {
 
         File file = chooser.getSelectedFile();
 
-        System.setProperty("dms.importFile", file.getAbsolutePath());
+        int importedCount = 0;
+        int skippedCount = 0;
 
-        try {
-            ArrayList<PokemonCard> imported =
-                    cardManager.importCards();
+        try (BufferedReader reader =
+                     new BufferedReader(new FileReader(file))) {
+
+            String line;
+
+            while ((line = reader.readLine()) != null) {
+
+                if (line.trim().isEmpty()) {
+                    continue;
+                }
+
+                String[] data = line.split("-", -1);
+                int start = data.length == 8 ? 1 : 0;
+
+                if (data.length - start != 7) {
+                    skippedCount++;
+                    continue;
+                }
+
+                try {
+                    databaseManager.addCard(
+                            data[start].trim(),
+                            data[start + 1].trim(),
+                            data[start + 2].trim(),
+                            data[start + 3].trim(),
+                            data[start + 4].trim(),
+                            Double.parseDouble(data[start + 5].trim()),
+                            Integer.parseInt(data[start + 6].trim()));
+
+                    importedCount++;
+
+                } catch (IllegalArgumentException exception) {
+                    skippedCount++;
+                }
+            }
 
             refreshTable();
 
             JOptionPane.showMessageDialog(this,
                     "Import completed.\nImported records: "
-                            + imported.size());
+                            + importedCount
+                            + "\nSkipped records: " + skippedCount);
 
-        } finally {
-            System.clearProperty("dms.importFile");
+        } catch (IOException exception) {
+            showError("Unable to read the selected file: "
+                    + exception.getMessage());
+        } catch (SQLException exception) {
+            showDatabaseError(exception);
         }
     }
 
     /*
      * Method: calculateCollectionValue
-     * Purpose: Calculates the collection value by collection,
-     * set, card name, or rarity.
+     * Purpose: Calculates collection value using MySQL queries.
      * Arguments: None.
      * Return: None.
      */
     private void calculateCollectionValue() {
+
         String[] options = {
                 "Entire Collection",
                 "By Set",
@@ -720,65 +921,81 @@ public class DMSGUI extends JFrame {
             return;
         }
 
-        double total;
+        try {
+            double total;
 
-        if (choice.equals("Entire Collection")) {
-            total = cardManager.calculateCollectionValue();
+            if (choice.equals("Entire Collection")) {
+                total = databaseManager.calculateCollectionValue();
 
-        } else if (choice.equals("By Set")) {
-            String set = JOptionPane.showInputDialog(
-                    this, "Enter set name:");
+            } else if (choice.equals("By Set")) {
+                String set = JOptionPane.showInputDialog(
+                        this, "Enter set name:");
 
-            if (set == null) {
-                return;
+                if (set == null) {
+                    return;
+                }
+
+                total = databaseManager.calculateValueBySet(set.trim());
+
+            } else if (choice.equals("By Card Name")) {
+                String name = JOptionPane.showInputDialog(
+                        this, "Enter card name:");
+
+                if (name == null) {
+                    return;
+                }
+
+                total = databaseManager.calculateValueByName(
+                        name.trim());
+
+            } else {
+                String[] rarities = {
+                        "Common", "Uncommon", "Rare", "Holo Rare",
+                        "Double Rare", "Ultra Rare", "Illustration Rare",
+                        "Special Illustration Rare", "Hyper Rare",
+                        "ACE SPEC Rare", "Amazing Rare", "Radiant Rare",
+                        "Shiny Rare", "Shiny Ultra Rare", "Black White Rare",
+                        "Mega Attack Rare", "Mega Hyper Rare", "Promo"
+                };
+
+                String rarity = (String) JOptionPane.showInputDialog(
+                        this,
+                        "Select rarity:",
+                        "Calculate by Rarity",
+                        JOptionPane.QUESTION_MESSAGE,
+                        null, rarities, rarities[0]);
+
+                if (rarity == null) {
+                    return;
+                }
+
+                total = databaseManager.calculateValueByRarity(rarity);
             }
 
-            total = cardManager.calculateValueBySet(set);
+            JOptionPane.showMessageDialog(this,
+                    String.format("Collection Value: $%.2f", total));
 
-        } else if (choice.equals("By Card Name")) {
-            String name = JOptionPane.showInputDialog(
-                    this, "Enter card name:");
-
-            if (name == null) {
-                return;
-            }
-
-            total = cardManager.calculateValueByName(name);
-
-        } else {
-            String[] rarities = {
-                    "Common", "Uncommon", "Rare", "Holo Rare",
-                    "Double Rare", "Ultra Rare", "Illustration Rare",
-                    "Special Illustration Rare", "Hyper Rare",
-                    "ACE SPEC Rare", "Amazing Rare", "Radiant Rare",
-                    "Shiny Rare", "Shiny Ultra Rare", "Black White Rare",
-                    "Mega Attack Rare", "Mega Hyper Rare", "Promo"
-            };
-
-            String rarity = (String) JOptionPane.showInputDialog(
-                    this,
-                    "Select rarity:",
-                    "Calculate by Rarity",
-                    JOptionPane.QUESTION_MESSAGE,
-                    null, rarities, rarities[0]);
-
-            if (rarity == null) {
-                return;
-            }
-
-            total = cardManager.calculateValueByRarity(rarity);
+        } catch (SQLException exception) {
+            showDatabaseError(exception);
         }
-
-        JOptionPane.showMessageDialog(this,
-                String.format("Collection Value: $%.2f", total));
     }
 
-    // Displays an error message.
+    // Displays an input validation error.
     private void showError(String message) {
         JOptionPane.showMessageDialog(
                 this,
                 message,
                 "Invalid Input",
+                JOptionPane.ERROR_MESSAGE);
+    }
+
+    // Displays a database error.
+    private void showDatabaseError(SQLException exception) {
+        JOptionPane.showMessageDialog(
+                this,
+                "A database operation could not be completed.\n"
+                        + exception.getMessage(),
+                "Database Error",
                 JOptionPane.ERROR_MESSAGE);
     }
 }
