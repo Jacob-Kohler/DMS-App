@@ -1,42 +1,76 @@
 import java.util.*;
 
-/*
- * Name: Jacob Kohler
+/**
+ * Provides the command-line user interface for the Card Vendor
+ * Data Management System (DMS).
+ *
+ * <p>Allows users to add, import, display, update, remove,
+ * and search Pokemon cards, as well as calculate the
+ * monetary value of their inventory.</p>
+ *
+ * <p>Uses the CardManager class to perform inventory
+ * management operations and the Scanner class to collect
+ * and validate user input.</p>
+ *
  * Course: CEN 3024
  * Date: November 2, 2026
  *
- * Class: DMSApp
- * Description: Provides the main menu and user interface for the
- * Card Vendor Data Management System (DMS). Allows users to add,
- * import, display, update, remove, search, and calculate card values.
+ * @author Jacob Kohler
+ * @version 1.0
  */
 public class DMSApp {
+
+    /** The manager responsible for inventory management operations. */
     private CardManager cardManager;
+
+    /** The scanner used to read keyboard input from the console. */
     private Scanner scanner;
 
-    // Initializes the card manager and keyboard input scanner.
+    /**
+     * Constructs a DMSApp object and initializes the card
+     * manager and keyboard input scanner.
+     *
+     * @throws IllegalStateException if the inventory cannot
+     *         be loaded from MySQL
+     */
     public DMSApp() {
         cardManager = new CardManager();
         scanner = new Scanner(System.in);
     }
 
-    /*
-     * Method: main
-     * Purpose: Starts the DMS application and begins the main menu loop.
-     * Arguments: args - command-line arguments.
-     * Return: None.
+    /**
+     * Serves as the entry point for the command-line
+     * Data Management System application.
+     *
+     * <p>Creates a DMSApp object and starts the main
+     * application menu loop.</p>
+     *
+     * @param args command-line arguments, which are not used
+     * @throws IllegalStateException if the inventory cannot
+     *         be loaded or a database operation fails
      */
     public static void main(String[] args) {
         DMSApp app = new DMSApp();
         app.run();
     }
 
-    /*
-     * Method: run
-     * Purpose: Runs the main menu and directs the user to the selected
-     * operation until the user chooses to exit.
-     * Arguments: None.
-     * Return: None.
+    /**
+     * Runs the main application menu until the user
+     * selects the Exit option.
+     *
+     * <p>Displays the available inventory operations,
+     * retrieves the user's menu selection, and invokes
+     * the corresponding method.</p>
+     *
+     * <p>Invalid input exceptions are handled by displaying
+     * an error message and returning the user to the
+     * main menu.</p>
+     *
+     * <p>The keyboard input scanner is closed when the
+     * menu loop finishes normally.</p>
+     *
+     * @throws IllegalStateException if a database operation fails
+     * @see #displayMenu()
      */
     public void run() {
         boolean running = true;
@@ -82,11 +116,20 @@ public class DMSApp {
         scanner.close();
     }
 
-    /*
-     * Method: displayMenu
-     * Purpose: Displays the available DMS operations and obtains a menu choice.
-     * Arguments: None.
-     * Return: The user's selected menu option.
+    /**
+     * Displays the main menu containing all available
+     * Data Management System operations.
+     *
+     * <p>The available operations include adding cards,
+     * displaying inventory, updating cards, removing cards,
+     * calculating collection value, importing cards,
+     * searching inventory, and exiting the application.</p>
+     *
+     * <p>The user's selection is validated to ensure
+     * that it is an integer between one and eight.</p>
+     *
+     * @return the validated menu option from 1 through 8
+     * @see #readInt(String, int, int)
      */
     public int displayMenu() {
         System.out.println("\nCard Vendor DMS");
@@ -102,12 +145,35 @@ public class DMSApp {
         return readInt("Choose an option (1-8): ", 1, 8);
     }
 
-    /*
-     * Method: addCard
-     * Purpose: Collects card details, adds the card through CardManager,
-     * and displays the added or updated card record.
-     * Arguments: None.
-     * Return: The added PokemonCard.
+    /**
+     * Prompts the user to enter the information required
+     * to add a Pokemon card to the inventory.
+     *
+     * <p>Collects the card name, set name, card number,
+     * rarity, quality, individual monetary value, and
+     * quantity.</p>
+     *
+     * <p>Rarity and quality are selected from predefined
+     * menus. Text and numerical inputs are validated
+     * before being passed to the card manager.</p>
+     *
+     * <p>The card manager generates the card identifier
+     * and determines whether to create a new inventory
+     * record or combine the quantity with an existing
+     * matching record.</p>
+     *
+     * <p>The resulting card information is displayed
+     * to the user after the operation is completed.</p>
+     *
+     * @return the newly added or updated PokemonCard object
+     * @throws IllegalArgumentException if the supplied
+     *         card information is invalid
+     * @throws IllegalStateException if a database operation fails
+     * @see #readRarity()
+     * @see #readQuality()
+     * @see #readRequired(String)
+     * @see #readDouble(String)
+     * @see #readInt(String, int)
      */
     public PokemonCard addCard() {
         System.out.println("\nAdd Card");
@@ -130,12 +196,34 @@ public class DMSApp {
         return card;
     }
 
-    /*
-     * Method: importCards
-     * Purpose: Gets a text file path, imports its card records, and
-     * displays the number of imported cards.
-     * Arguments: None.
-     * Return: A list of imported PokemonCard objects.
+    /**
+     * Prompts the user to enter the location of a text
+     * file containing Pokemon card inventory records.
+     *
+     * <p>The expected file format contains one card
+     * record per line with dash-separated attributes
+     * in the following order:</p>
+     *
+     * <pre>
+     * cardName-setName-cardNumber-rarity-quality-value-quantity
+     * </pre>
+     *
+     * <p>The supplied file path is temporarily stored
+     * in the {@code dms.importFile} system property.
+     * The card manager uses this property to locate
+     * and import the file.</p>
+     *
+     * <p>The system property is cleared after the import
+     * operation, including when an exception occurs.</p>
+     *
+     * <p>The number of successfully imported card
+     * records returned by the card manager is displayed
+     * to the user.</p>
+     *
+     * @return an ArrayList containing the successfully
+     *         imported PokemonCard objects
+     * @throws IllegalStateException if a database operation fails
+     * @see CardManager#importCards()
      */
     public ArrayList<PokemonCard> importCards() {
         System.out.println("\nImport Cards");
@@ -154,12 +242,31 @@ public class DMSApp {
         }
     }
 
-    /*
-     * Method: removeCard
-     * Purpose: Finds a card by ID, asks how many copies to remove,
-     * and displays the removal result.
-     * Arguments: None.
-     * Return: The removed or updated PokemonCard, or null if unsuccessful.
+    /**
+     * Removes a specified quantity of a Pokemon card
+     * from the inventory.
+     *
+     * <p>Prompts the user to enter the unique card ID
+     * and searches for the corresponding inventory record.</p>
+     *
+     * <p>If the card exists, its current information is
+     * displayed and the user is prompted to enter the
+     * quantity to remove.</p>
+     *
+     * <p>The removal quantity must be at least one and
+     * cannot exceed the current inventory quantity.</p>
+     *
+     * <p>The card manager performs the removal operation.
+     * If the entire quantity is removed, the inventory
+     * record is deleted. Otherwise, the remaining
+     * quantity is retained.</p>
+     *
+     * @return the affected PokemonCard object, or
+     *         {@code null} if the card cannot be found
+     *         or the removal is unsuccessful
+     * @throws IllegalStateException if a database operation fails
+     * @see CardManager#findCard(String)
+     * @see CardManager#removeCard(String, int)
      */
     public PokemonCard removeCard() {
         String cardID = readRequired("Enter card ID: ");
@@ -186,12 +293,40 @@ public class DMSApp {
         return removedCard;
     }
 
-    /*
-     * Method: updateCard
-     * Purpose: Finds a card by ID and lets the user update one field
-     * or all editable fields.
-     * Arguments: None.
-     * Return: The updated or removed PokemonCard, or null if unsuccessful.
+    /**
+     * Updates selected attributes of an existing
+     * Pokemon card inventory record.
+     *
+     * <p>Prompts the user to enter a card ID and
+     * displays the current card information if the
+     * corresponding record exists.</p>
+     *
+     * <p>The following update options are available:</p>
+     *
+     * <ul>
+     *     <li>Update Quality</li>
+     *     <li>Update Card Value</li>
+     *     <li>Update Quantity</li>
+     *     <li>Update All Fields</li>
+     *     <li>Return to Main Menu</li>
+     * </ul>
+     *
+     * <p>Existing attribute values are preserved for
+     * fields that the user does not select for updating.</p>
+     *
+     * <p>If the updated quantity is zero, the card
+     * manager removes the entire inventory record.</p>
+     *
+     * <p>The updated card information or an appropriate
+     * operation result message is displayed to the user.</p>
+     *
+     * @return the updated or removed PokemonCard object,
+     *         or {@code null} if the card cannot be found,
+     *         the operation is cancelled, or the update
+     *         is unsuccessful
+     * @throws IllegalStateException if a database operation fails
+     * @see CardManager#findCard(String)
+     * @see CardManager#updateCard(String, String, double, int)
      */
     public PokemonCard updateCard() {
         String cardID = readRequired("Enter card ID to update: ");
@@ -212,6 +347,7 @@ public class DMSApp {
         System.out.println("5. Return to Main Menu");
 
         int choice = readInt("Choose an option (1-5): ", 1, 5);
+
         if (choice == 5) {
             System.out.println("Update cancelled.");
             return null;
@@ -248,11 +384,21 @@ public class DMSApp {
         return updatedCard;
     }
 
-    /*
-     * Method: displayCards
-     * Purpose: Retrieves and displays all cards currently stored in the DMS.
-     * Arguments: None.
-     * Return: A list containing all stored PokemonCard objects.
+    /**
+     * Retrieves and displays all Pokemon card records
+     * currently stored in the inventory.
+     *
+     * <p>Obtains the current collection from the card
+     * manager and displays each PokemonCard object
+     * using its string representation.</p>
+     *
+     * <p>If the collection is empty, an appropriate
+     * message is displayed instead.</p>
+     *
+     * @return an ArrayList containing all current
+     *         Pokemon card inventory records
+     * @see CardManager#getAllCards()
+     * @see PokemonCard#toString()
      */
     public ArrayList<PokemonCard> displayCards() {
         ArrayList<PokemonCard> allCards = cardManager.getAllCards();
@@ -268,12 +414,42 @@ public class DMSApp {
         return allCards;
     }
 
-    /*
-     * Method: searchCards
-     * Purpose: Lets the user search for cards by ID, set, name, rarity,
-     * quality, or value, then displays the matching results.
-     * Arguments: None.
-     * Return: A list of matching PokemonCard objects.
+    /**
+     * Provides a menu for searching Pokemon card
+     * inventory records using different attributes.
+     *
+     * <p>The following search options are supported:</p>
+     *
+     * <ul>
+     *     <li>Card ID</li>
+     *     <li>Set Name</li>
+     *     <li>Card Name</li>
+     *     <li>Rarity</li>
+     *     <li>Quality</li>
+     *     <li>Card Value</li>
+     *     <li>Return to Main Menu</li>
+     * </ul>
+     *
+     * <p>When searching by monetary value, the user
+     * may select greater than, less than, or equal
+     * to the supplied value.</p>
+     *
+     * <p>The card manager performs the selected search
+     * and returns matching inventory records. All
+     * matching records are displayed to the user.</p>
+     *
+     * <p>If no matching records are found, an
+     * appropriate message is displayed.</p>
+     *
+     * @return an ArrayList containing matching PokemonCard
+     *         objects, or an empty list if the search
+     *         is cancelled or no matches are found
+     * @see CardManager#findCard(String)
+     * @see CardManager#findBySet(String)
+     * @see CardManager#findByName(String)
+     * @see CardManager#findByRarity(String)
+     * @see CardManager#findByQuality(String)
+     * @see CardManager#findByValue(double, String)
      */
     public ArrayList<PokemonCard> searchCards() {
         System.out.println("\nSearch Cards");
@@ -291,27 +467,35 @@ public class DMSApp {
         switch (choice) {
             case 0:
                 return results;
+
             case 1:
                 PokemonCard card = cardManager.findCard(
                         readRequired("Enter card ID: "));
+
                 if (card != null) {
                     results.add(card);
                 }
+
                 break;
+
             case 2:
                 results = cardManager.findBySet(
                         readRequired("Enter set name: "));
                 break;
+
             case 3:
                 results = cardManager.findByName(
                         readRequired("Enter card name: "));
                 break;
+
             case 4:
                 results = cardManager.findByRarity(readRarity());
                 break;
+
             case 5:
                 results = cardManager.findByQuality(readQuality());
                 break;
+
             case 6:
                 double value = readDouble("Enter card value: ");
                 System.out.println("1. Greater than");
@@ -329,6 +513,7 @@ public class DMSApp {
 
                 results = cardManager.findByValue(value, comparison);
                 break;
+
             default:
                 System.out.println("Invalid search option.");
         }
@@ -344,12 +529,37 @@ public class DMSApp {
         return results;
     }
 
-    /*
-     * Method: calculateCollectionValue
-     * Purpose: Calculates the total value of the entire collection or
-     * selected cards grouped by set, name, or rarity.
-     * Arguments: None.
-     * Return: The calculated total value.
+    /**
+     * Provides the custom collection value calculation
+     * feature of the Data Management System.
+     *
+     * <p>The user may select one of the following
+     * calculation options:</p>
+     *
+     * <ul>
+     *     <li>Entire Collection</li>
+     *     <li>By Set</li>
+     *     <li>By Card Name</li>
+     *     <li>By Rarity</li>
+     * </ul>
+     *
+     * <p>Depending on the selected option, the user
+     * may be prompted to enter a set name, enter a
+     * card name, or select a rarity classification.</p>
+     *
+     * <p>The card manager calculates the combined
+     * monetary value by multiplying each matching
+     * card's individual value by its quantity and
+     * adding the results together.</p>
+     *
+     * <p>The calculated collection value is displayed
+     * in currency format with two decimal places.</p>
+     *
+     * @return the calculated total monetary value
+     * @see CardManager#calculateCollectionValue()
+     * @see CardManager#calculateValueBySet(String)
+     * @see CardManager#calculateValueByName(String)
+     * @see CardManager#calculateValueByRarity(String)
      */
     public double calculateCollectionValue() {
         System.out.println("\nCollection Value");
@@ -365,17 +575,21 @@ public class DMSApp {
             case 1:
                 total = cardManager.calculateCollectionValue();
                 break;
+
             case 2:
                 total = cardManager.calculateValueBySet(
                         readRequired("Enter set name: "));
                 break;
+
             case 3:
                 total = cardManager.calculateValueByName(
                         readRequired("Enter card name: "));
                 break;
+
             case 4:
                 total = cardManager.calculateValueByRarity(readRarity());
                 break;
+
             default:
                 total = 0;
         }
@@ -384,13 +598,21 @@ public class DMSApp {
         return total;
     }
 
-
-    /*
-     * Method: readRarity
-     * Purpose: Displays the supported Pokémon card rarities and gets
-     * a valid selection from the user.
-     * Arguments: None.
-     * Return: The selected rarity as a String.
+    /**
+     * Displays the supported Pokemon card rarity
+     * classifications and prompts the user to select one.
+     *
+     * <p>Each supported rarity is assigned a numbered
+     * menu option. The user's selection is validated
+     * to ensure that it corresponds to an available
+     * rarity classification.</p>
+     *
+     * <p>This method prevents users from entering
+     * unsupported or arbitrary rarity values.</p>
+     *
+     * @return the standardized rarity name corresponding
+     *         to the user's validated menu selection
+     * @see #readInt(String, int, int)
      */
     private String readRarity() {
         String[] rarities = {
@@ -425,11 +647,28 @@ public class DMSApp {
         return rarities[choice - 1];
     }
 
-    /*
-     * Method: readQuality
-     * Purpose: Displays the supported card conditions and reads a selection.
-     * Arguments: None.
-     * Return: The selected card quality.
+    /**
+     * Displays the supported Pokemon card quality
+     * classifications and prompts the user to select one.
+     *
+     * <p>The supported physical condition classifications
+     * are:</p>
+     *
+     * <ul>
+     *     <li>Near Mint (NM)</li>
+     *     <li>Lightly Played (LP)</li>
+     *     <li>Moderately Played (MP)</li>
+     *     <li>Heavily Played (HP)</li>
+     *     <li>Damaged (DMG)</li>
+     * </ul>
+     *
+     * <p>The user's selection is validated to ensure
+     * that it corresponds to one of the five supported
+     * quality classifications.</p>
+     *
+     * @return the standardized quality name corresponding
+     *         to the user's validated menu selection
+     * @see #readInt(String, int, int)
      */
     private String readQuality() {
         System.out.println("\nSelect Card Quality:");
@@ -440,6 +679,7 @@ public class DMSApp {
         System.out.println("5. Damaged (DMG)");
 
         int choice = readInt("Choose quality (1-5): ", 1, 5);
+
         String[] qualities = {
                 "Near Mint (NM)", "Lightly Played (LP)",
                 "Moderately Played (MP)", "Heavily Played (HP)",
@@ -449,11 +689,22 @@ public class DMSApp {
         return qualities[choice - 1];
     }
 
-    /*
-     * Method: readRequired
-     * Purpose: Repeatedly prompts the user until non-empty text is entered.
-     * Arguments: prompt - the message displayed before input.
-     * Return: The trimmed, non-empty text entered by the user.
+    /**
+     * Prompts the user to enter a required text value.
+     *
+     * <p>Leading and trailing whitespace is removed
+     * from the supplied input before validation.</p>
+     *
+     * <p>If the entered value is empty, an error
+     * message is displayed and the user is prompted
+     * to enter another value.</p>
+     *
+     * <p>The method continues prompting until a
+     * non-empty text value is supplied.</p>
+     *
+     * @param prompt the message displayed to the user
+     *               before requesting input
+     * @return the validated, trimmed, non-empty text value
      */
     private String readRequired(String prompt) {
         while (true) {
@@ -468,13 +719,25 @@ public class DMSApp {
         }
     }
 
-    /*
-     * Method: readInt
-     * Purpose: Reads an integer and repeats the prompt until the value
-     * is at least the specified minimum.
-     * Arguments: prompt - the input message; minimum - the lowest
-     * accepted integer.
-     * Return: The validated integer.
+    /**
+     * Prompts the user to enter an integer that is
+     * greater than or equal to a specified minimum.
+     *
+     * <p>The entered text is converted into an integer
+     * and checked against the supplied minimum value.</p>
+     *
+     * <p>If the input cannot be converted into an
+     * integer or is below the minimum, an error
+     * message is displayed and the user is prompted
+     * to enter another value.</p>
+     *
+     * <p>No additional maximum value is imposed beyond
+     * the supported Java integer range.</p>
+     *
+     * @param prompt the message displayed to the user
+     *               before requesting input
+     * @param minimum the lowest acceptable integer value
+     * @return the validated integer entered by the user
      */
     private int readInt(String prompt, int minimum) {
         while (true) {
@@ -494,12 +757,29 @@ public class DMSApp {
         }
     }
 
-    /*
-     * Method: readInt
-     * Purpose: Reads an integer within the specified minimum and maximum.
-     * Arguments: prompt - the input message; minimum - the lowest
-     * accepted integer; maximum - the highest accepted integer.
-     * Return: The validated integer.
+    /**
+     * Prompts the user to enter an integer within
+     * a specified inclusive numerical range.
+     *
+     * <p>The entered text is converted into an integer
+     * and checked against the supplied minimum and
+     * maximum values.</p>
+     *
+     * <p>If the input cannot be converted into an
+     * integer or falls outside the permitted range,
+     * an error message is displayed and the user
+     * is prompted to enter another value.</p>
+     *
+     * <p>This overloaded method is used to validate
+     * menu selections and quantities that have a
+     * defined upper limit.</p>
+     *
+     * @param prompt the message displayed to the user
+     *               before requesting input
+     * @param minimum the lowest acceptable integer value
+     * @param maximum the highest acceptable integer value
+     * @return the validated integer within the
+     *         specified inclusive range
      */
     private int readInt(String prompt, int minimum, int maximum) {
         while (true) {
@@ -519,12 +799,27 @@ public class DMSApp {
         }
     }
 
-    /*
-     * Method: readDouble
-     * Purpose: Reads a finite, non-negative decimal number and repeats
-     * the prompt when the input is invalid.
-     * Arguments: prompt - the input message.
-     * Return: The validated double value.
+    /**
+     * Prompts the user to enter a valid non-negative
+     * double-precision numerical value.
+     *
+     * <p>The entered text is converted into a double
+     * and validated to ensure that it is finite
+     * and greater than or equal to zero.</p>
+     *
+     * <p>Negative values, infinite values, NaN values,
+     * and non-numerical input are rejected.</p>
+     *
+     * <p>If the supplied input is invalid, an error
+     * message is displayed and the user is prompted
+     * to enter another value.</p>
+     *
+     * <p>This method is primarily used to validate
+     * individual Pokemon card monetary values.</p>
+     *
+     * @param prompt the message displayed to the user
+     *               before requesting input
+     * @return the validated finite, non-negative double value
      */
     private double readDouble(String prompt) {
         while (true) {
